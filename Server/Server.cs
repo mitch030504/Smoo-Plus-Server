@@ -13,7 +13,7 @@ public class Server
     // Other threads go through this list at any time, so it is never changed, only replaced (under _clientsLock)
     public IReadOnlyList<Client> Clients { get; private set; } = [];
     private readonly object _clientsLock = new ();
-    private const int MaxPacketSize = 0x200; // the largest one any client sends is less than half of this
+    private const int MaxPacketSize = 0x100; // the mod's own limit: older clients disconnect when they get a larger one
     public IEnumerable<Client> ClientsConnected => Clients.Where(client => client.Metadata.ContainsKey("lastGamePacket") && client.Connected);
     public readonly Logger Logger = new ("Server");
     private readonly MemoryPool<byte> _memoryPool = MemoryPool<byte>.Shared;

@@ -139,7 +139,7 @@ def recomp(a, b, c, d):
     c.send(PLAYER, size=-5)
     assert c.closed() and b.wait(DISCONNECT, c)
     c = Client(3)
-    c.send(PLAYER, size=32767)
+    c.send(PLAYER, size=257)  # (one more than older clients take: they would all disconnect)
     assert c.closed()
     # a name that isn't text must not keep the next player out
     c = Client(3, name=b'\xff' * 32)
