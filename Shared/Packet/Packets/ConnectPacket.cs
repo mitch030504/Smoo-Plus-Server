@@ -16,6 +16,7 @@ public struct ConnectPacket() : IPacket
     {
         MemoryMarshal.Write(data, in ConnectionType);
         MemoryMarshal.Write(data[4..], in MaxPlayers);
+        data[6..(6 + Constants.CostumeNameSize)].Clear();
         data[6..(6 + Constants.CostumeNameSize)].WriteText(ClientName);
     }
 
@@ -23,7 +24,10 @@ public struct ConnectPacket() : IPacket
     {
         ConnectionType = MemoryMarshal.Read<ConnectionTypes>(data);
         MaxPlayers = MemoryMarshal.Read<ushort>(data[4..]);
-        ClientName = Encoding.UTF8.GetString(data[6..(6 + Constants.CostumeNameSize)]).TrimNullTerm();
+        string name = Encoding.UTF8.GetString(data[6..(6 + Constants.CostumeNameSize)]).TrimNullTerm();
+        // the game takes 0x0E and 0x0F in its texts as commands: a name with one crashes everyone who sees it
+        // (its characters are 16 bits, so it cuts others to that)
+        ClientName = string.Concat(name.Select(c => char.IsControl(c) || char.IsSurrogate(c) ? '?' : c));
     }
 
     public enum ConnectionTypes

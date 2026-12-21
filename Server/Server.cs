@@ -402,6 +402,9 @@ public class Server
                         }
                         packet.Deserialize(memory.Memory.Span[packetRange]);
 
+                        // others get the name as we read it, not as it was sent
+                        if (packet is ConnectPacket) packet.Serialize(memory.Memory.Span[packetRange]);
+
                         // process the packet
                         if (PacketHandler?.Invoke(client, packet) is false)
                         {

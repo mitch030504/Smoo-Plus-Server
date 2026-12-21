@@ -141,6 +141,10 @@ def recomp(a, b, c, d):
     c = Client(3)
     c.send(PLAYER, size=257)  # (one more than older clients take: they would all disconnect)
     assert c.closed()
+    # a name goes into the game's texts, where 0x0E starts a command and crashes everyone else's game
+    b.send(CONNECT, struct.pack('<IH32s', 0, OLD, b'P2\x0e\x0f\xc0\x8e\x1b'))
+    name = a.wait(CONNECT, b)[1][6:]
+    assert name.startswith(b'P2??') and min(name.rstrip(b'\0')) >= 0x20, name
     # a name that isn't text must not keep the next player out
     c = Client(3, name=b'\xff' * 32)
     b.wait(CONNECT, c)
