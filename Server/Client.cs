@@ -15,6 +15,7 @@ public class Client : IDisposable
     public bool Ignored = false;
     public bool Banned = false;
     public CostumePacket? CurrentCostume; // required for proper client sync
+    public bool IsRecomp;  // the PC recomp's mod: takes packets at any time (older ones only while a stage runs)
     public bool IsGame141; // plays game 1.4.1 (otherwise, or if it doesn't say: 1.0.0)
     public string Name
     {
@@ -109,8 +110,18 @@ public class Client : IDisposable
         await Socket!.SendAsync(data[..(Constants.HeaderSize + header.PacketSize)], SocketFlags.None);
     }
 
+    /// <summary>What the player was already sent. Empty again after a restart: it may not have been saved.</summary>
+    public void ClearSyncBags()
+    {
+        Metadata["shineBag"] = new ConcurrentBag<int>();
+        Metadata["ccBag"] = new ConcurrentBag<CoinCollect>();
+        Metadata["cpBag"] = new ConcurrentBag<string>();
+        Metadata["mrBag"] = new ConcurrentBag<int>();
+    }
+
     public void CleanMetadataOnNewConnection()
     {
+        ClearSyncBags();
         Metadata.TryRemove("gameMode", out _);
         Metadata.TryRemove("time", out _);
         Metadata.TryRemove("seeking", out _);

@@ -250,14 +250,14 @@ public class Server
                     client.Id = header.Id;
                     client.Name = connect.ClientName;
                     client.IsGame141 = Handshake.IsGame141(connect.MaxPlayers);
-                    bool isRecomp = Handshake.IsRecomp(connect.MaxPlayers);
+                    bool isRecomp = client.IsRecomp = Handshake.IsRecomp(connect.MaxPlayers);
 
                     // is the IPv4 address banned?
                     bool banned = BanLists.Enabled &&
                                   (BanLists.IsIPv4Banned(((IPEndPoint)socket.RemoteEndPoint!).Address) ||
                                    BanLists.IsProfileBanned(client.Id));
                     // is the server full?
-                    bool isServerFull = Clients.Count(x => x.Connected) >= Settings.Server.MaxPlayers;
+                    bool isServerFull = Clients.Count(x => x.Connected && x.Id != client.Id) >= Settings.Server.MaxPlayers;
                     
                     if (banned) Logger.Warn($"Ignoring banned player {client.Name} ({client.Id}/{remote})");
                     else if (isServerFull) client.Logger.Error($"Ignoring player {client.Name} ({client.Id}/{remote}) as server reached max players of {Settings.Server.MaxPlayers}");
@@ -286,7 +286,7 @@ public class Server
                     lock (_clientsLock)
                     {
                         // is the server full? (check again, to prevent race conditions)
-                        isServerFull = Clients.Count(x => x.Connected) >= Settings.Server.MaxPlayers;
+                        isServerFull = Clients.Count(x => x.Connected && x.Id != client.Id) >= Settings.Server.MaxPlayers;
                         if (isServerFull)
                         {
                             client.Logger.Error($"Ignoring player {client.Name} ({client.Id}/{remote}) as server reached max players of {Settings.Server.MaxPlayers}");
@@ -304,7 +304,7 @@ public class Server
                             case ConnectPacket.ConnectionTypes.Reconnecting: {
                                     if (FindExistingClient(client.Id) is { } oldClient) {
                                         isClientNew = false;
-                                        client = new Client(oldClient, socket) { IsGame141 = client.IsGame141 };
+                                        client = new Client(oldClient, socket) { IsGame141 = client.IsGame141, IsRecomp = client.IsRecomp };
                                         client.Name = connect.ClientName;
                                         Clients = [..Clients.Where(c => c.Id != client.Id), client];
                                         if (oldClient.Connected)

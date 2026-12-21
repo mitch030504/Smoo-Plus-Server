@@ -141,6 +141,25 @@ def recomp(a, b, c, d):
     c = Client(3)
     c.send(PLAYER, size=257)  # (one more than older clients take: they would all disconnect)
     assert c.closed()
+    # a player who restarts the game may not have saved the moons and coins they were sent: they come again
+    coin = text('obj7', 64) + struct.pack('<i', 0) + text('CapWorldHomeStage', 64)
+    a.send(SHINE, struct.pack('<i', 77) + b'\0')
+    a.send(COIN, coin)
+    a.send(CHECKPOINT, text('obj1143', 64))
+    c = Client(3, RECOMP_100)
+    for _ in range(2):
+        c.send(COSTUME, costume('Mario', 'Mario'))
+        missing = {(SHINE, struct.pack('<i', 77)), (COIN, coin[:64]), (CHECKPOINT, text('obj1143', 64))}
+        while missing:
+            kind, _, body = c.packet()
+            missing = {(k, start) for k, start in missing if k != kind or not body.startswith(start)}
+        c.socket.close()
+        b.wait(DISCONNECT, c)
+        c = Client(3, RECOMP_100)
+    # a player whose connection broke comes back before the server notices: the full server isn't full for them
+    again = Client(3, RECOMP_100, again=1)
+    assert again.init[:2] == struct.pack('<H', 4), again.init
+    again.socket.close()
     # a name goes into the game's texts, where 0x0E starts a command and crashes everyone else's game
     b.send(CONNECT, struct.pack('<IH32s', 0, OLD, b'P2\x0e\x0f\xc0\x8e\x1b'))
     name = a.wait(CONNECT, b)[1][6:]

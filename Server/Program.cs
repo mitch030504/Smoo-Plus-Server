@@ -55,10 +55,7 @@ async Task LoadShines() {
 
 
 server.ClientJoined += (c, _) => {
-    c.Metadata["shineBag"] = new ConcurrentBag<int>();
-    c.Metadata["ccBag"] = new ConcurrentBag<CoinCollect>();
-    c.Metadata["cpBag"] = new ConcurrentBag<string>();
-    c.Metadata["mrBag"] = new ConcurrentBag<int>();
+    c.ClearSyncBags();
     c.Metadata["scenario"] = (byte?)0;
     c.Metadata["2d"] = false;
 };
@@ -286,6 +283,11 @@ server.PacketHandler = (client, packet) => {
             client.CurrentCostume = costumePacket;
 #pragma warning disable CS4014
             ClientSyncShineBag(client); //no point logging since entire def has try/catch
+            if (client.IsRecomp) { // (the others get these from the timer)
+                ClientSyncCcBag(client);
+                ClientSyncCpBag(client);
+                ClientSyncMrBag(client);
+            }
 #pragma warning restore CS4014
             break;
         }
@@ -356,11 +358,7 @@ server.PacketHandler = (client, packet) => {
         
         case GameStartPacket: {
             
-            ((ConcurrentBag<int>)(client.Metadata["shineBag"] ??= new ConcurrentBag<int>())).Clear();
-            ((ConcurrentBag<CoinCollect>)(client.Metadata["ccBag"] ??= new ConcurrentBag<CoinCollect>()))
-                .Clear();
-            ((ConcurrentBag<string>)(client.Metadata["cpBag"] ??= new ConcurrentBag<string>())).Clear();
-            ((ConcurrentBag<int>)(client.Metadata["mrBag"] ??= new ConcurrentBag<int>())).Clear();
+            client.ClearSyncBags();
             
             if (Settings.Syncing.Shines.ClearOnNewSaves) {
                 shineBag = [];
