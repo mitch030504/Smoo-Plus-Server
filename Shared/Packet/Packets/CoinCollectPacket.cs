@@ -16,9 +16,9 @@ public struct CoinCollectPacket() : IPacket
     public short Size => IdSize+StageSize+sizeof(int);
     
     public void Serialize(Span<byte> data) {
-        Encoding.UTF8.GetBytes(PlaceId).CopyTo(data[..IdSize]);
+        data[..IdSize].WriteText(PlaceId);
         MemoryMarshal.Write(data[IdSize..(IdSize+4)], WorldId);
-        Encoding.UTF8.GetBytes(Stage).CopyTo(data[(IdSize + 4)..(IdSize + 4 + StageSize)]);
+        data[(IdSize + 4)..(IdSize + 4 + StageSize)].WriteText(Stage);
     }
     public void Deserialize(ReadOnlySpan<byte> data) {
         PlaceId = Encoding.UTF8.GetString(data[..IdSize]).TrimNullTerm();

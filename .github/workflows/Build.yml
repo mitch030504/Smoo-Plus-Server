@@ -29,6 +29,10 @@ jobs:
           echo "IMAGE=$IMAGE"  >>$GITHUB_ENV
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Test
+        run: |
+          dotnet build Server/Server.csproj -c Release -o /tmp/server
+          python3 tests/protocol_test.py /tmp/server/Server.dll
       - id: meta
         name: Docker meta
         uses: docker/metadata-action@v5

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Net;
 using System.Text;
 using Newtonsoft.Json;
@@ -10,10 +11,11 @@ using Shared.Packet.Packets;
 using Timer = System.Timers.Timer;
 
 Server.Server server = new Server.Server();
-HashSet<int> shineBag = new HashSet<int>();
-HashSet<CoinCollect> ccBag = new HashSet<CoinCollect>();
-HashSet<string> cpBag = new HashSet<string>();
-HashSet<int> mrBag = new HashSet<int>();
+// Every client's thread adds to these while others go through them
+ImmutableHashSet<int> shineBag = [];
+ImmutableHashSet<CoinCollect> ccBag = [];
+ImmutableHashSet<string> cpBag = [];
+ImmutableHashSet<int> mrBag = [];
 CancellationTokenSource cts = new CancellationTokenSource();
 Logger consoleLogger = new Logger("Console");
 DiscordBot bot = new DiscordBot();
@@ -42,7 +44,7 @@ async Task LoadShines() {
         string shineJson = await File.ReadAllTextAsync(Settings.Syncing.Shines.PersistShines.Filename);
         var loadedShines = JsonConvert.DeserializeObject<HashSet<int>>(shineJson);
 
-        if (loadedShines is not null) shineBag = loadedShines;
+        if (loadedShines is not null) shineBag = [..loadedShines];
     }
     catch (FileNotFoundException) { }
     catch (Exception ex) {
@@ -199,6 +201,8 @@ void LogError(Task x) {
     }
 }
 
+bool IsKingdom(int worldId) => worldId >= 0 && worldId < Util.KingdomNames.Count;
+
 server.PacketHandler = (client, packet) => {
     switch (packet)
     {
@@ -290,7 +294,7 @@ server.PacketHandler = (client, packet) => {
             if (!Settings.Syncing.Shines.Enabled) return false;
             
             ConcurrentBag<int> playerBag = (ConcurrentBag<int>)client.Metadata["shineBag"]!;
-            shineBag.Add(shinePacket.ShineId);
+            ImmutableInterlocked.Update(ref shineBag, bag => bag.Add(shinePacket.ShineId));
             if (playerBag.Contains(shinePacket.ShineId)) break;
             client.Logger.Info($"Got moon {shinePacket.ShineId}");
             playerBag.Add(shinePacket.ShineId);
@@ -308,8 +312,12 @@ server.PacketHandler = (client, packet) => {
         
         case CheckpointPacket checkpointPacket: {
             if(!Settings.Syncing.Checkpoints.Enabled) return false;
+            if (!Util.CheckpointNames.ContainsKey(checkpointPacket.ObjId)) {
+                client.Logger.Warn($"Ignored unknown checkpoint {checkpointPacket.ObjId}");
+                return false;
+            }
             ConcurrentBag<string> playerBag = (ConcurrentBag<string>)client.Metadata["cpBag"]!;
-            cpBag.Add(checkpointPacket.ObjId);
+            ImmutableInterlocked.Update(ref cpBag, bag => bag.Add(checkpointPacket.ObjId));
             if (playerBag.Contains(checkpointPacket.ObjId)) break;
             client.Logger.Info($"Got checkpoint: {Util.CheckpointNames[checkpointPacket.ObjId]}");
             playerBag.Add(checkpointPacket.ObjId);
@@ -320,9 +328,9 @@ server.PacketHandler = (client, packet) => {
         }
         
         case MoonRockPacket moonRockPacket: {
-            if (!Settings.Syncing.MoonRocks.Enabled) return false;
+            if (!Settings.Syncing.MoonRocks.Enabled || !IsKingdom(moonRockPacket.WorldId)) return false;
             ConcurrentBag<int> playerBag = (ConcurrentBag<int>)client.Metadata["mrBag"]!;
-            mrBag.Add(moonRockPacket.WorldId);
+            ImmutableInterlocked.Update(ref mrBag, bag => bag.Add(moonRockPacket.WorldId));
             if (playerBag.Contains(moonRockPacket.WorldId)) break;
             client.Logger.Info($"Hit Moon Rock in {Util.KingdomNames[moonRockPacket.WorldId]}");
             playerBag.Add(moonRockPacket.WorldId);
@@ -333,10 +341,10 @@ server.PacketHandler = (client, packet) => {
         }
         
         case CoinCollectPacket coinCollectCollPacket: {
-            if (!Settings.Syncing.Regionals.Enabled) return false;
+            if (!Settings.Syncing.Regionals.Enabled || !IsKingdom(coinCollectCollPacket.WorldId)) return false;
             ConcurrentBag<CoinCollect> playerBag = (ConcurrentBag<CoinCollect>)client.Metadata["ccBag"]!;
             CoinCollect cc = new(coinCollectCollPacket.PlaceId, coinCollectCollPacket.Stage, coinCollectCollPacket.WorldId);
-            ccBag.Add(cc);
+            ImmutableInterlocked.Update(ref ccBag, bag => bag.Add(cc));
             if(playerBag.Contains(cc)) break;
             client.Logger.Info($"Got reginal coin in {Util.KingdomNames[coinCollectCollPacket.WorldId]}");
             playerBag.Add(cc);
@@ -355,20 +363,20 @@ server.PacketHandler = (client, packet) => {
             ((ConcurrentBag<int>)(client.Metadata["mrBag"] ??= new ConcurrentBag<int>())).Clear();
             
             if (Settings.Syncing.Shines.ClearOnNewSaves) {
-                shineBag.Clear();
+                shineBag = [];
                 Task.Run(PersistShines);
                 server.Logger.Info("Cleared Shine Bag");
             }
             if (Settings.Syncing.Regionals.CleanOnNewSaves) {
-                ccBag.Clear();
+                ccBag = [];
                 server.Logger.Info("Cleared Region Coin Bag");
             }
             if (Settings.Syncing.Checkpoints.CleanOnNewSaves) {
-                cpBag.Clear();
+                cpBag = [];
                 server.Logger.Info("Cleared Checkpoint Bag");
             }
             if (Settings.Syncing.MoonRocks.CleanOnNewSaves) {
-                mrBag.Clear();
+                mrBag = [];
                 server.Logger.Info("Cleared Moon Rock Bag");
             }
             
@@ -699,7 +707,7 @@ CommandHandler.RegisterCommand("shine", args => {
         
         case "clear": {
             if (args.Length != 1) return "Usage: shine clear";
-            shineBag.Clear();
+            shineBag = [];
             Task.Run(PersistShines);
 
             foreach (ConcurrentBag<int> playerBag in server.Clients.Select(serverClient =>
@@ -811,10 +819,9 @@ CommandHandler.RegisterCommandAliases(_ =>
 Task.Run(() => {
     while (true) {
         string? text = Console.ReadLine();
-        if (text != null) {
-            foreach (string returnString in CommandHandler.GetResult(text).ReturnStrings) {
-                consoleLogger.Info(returnString);
-            }
+        if (text == null) return; // no console (a service or a container)
+        foreach (string returnString in CommandHandler.GetResult(text).ReturnStrings) {
+            consoleLogger.Info(returnString);
         }
     }
 }).ContinueWith(LogError);

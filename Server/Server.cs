@@ -10,7 +10,10 @@ namespace Server;
 
 public class Server
 {
-    public readonly List<Client> Clients = new ();
+    // Other threads go through this list at any time, so it is never changed, only replaced (under _clientsLock)
+    public IReadOnlyList<Client> Clients { get; private set; } = [];
+    private readonly object _clientsLock = new ();
+    private const int MaxPacketSize = 0x200; // the largest one any client sends is less than half of this
     public IEnumerable<Client> ClientsConnected => Clients.Where(client => client.Metadata.ContainsKey("lastGamePacket") && client.Connected);
     public readonly Logger Logger = new ("Server");
     private readonly MemoryPool<byte> _memoryPool = MemoryPool<byte>.Shared;
@@ -152,7 +155,7 @@ public class Server
 
     public Client? FindExistingClient(Guid id)
     {
-        return Clients.Find(client => client.Id == id);
+        return Clients.FirstOrDefault(client => client.Id == id);
     }
 
 
@@ -211,6 +214,10 @@ public class Server
                 if (first) Logger.Warn($"Accepted connection for client {socket.RemoteEndPoint}");
                 
                 int packetSize = header.PacketSize;
+                if (packetSize is < 0 or > MaxPacketSize)
+                {
+                    throw new Exception($"Invalid size {packetSize} of a {header.Type} packet ({remote})");
+                }
                 
                 Range packetRange = Constants.HeaderSize..(Constants.HeaderSize + packetSize);
                 if (packetSize > 0)
@@ -242,6 +249,8 @@ public class Server
 
                     client.Id = header.Id;
                     client.Name = connect.ClientName;
+                    client.IsGame141 = Handshake.IsGame141(connect.MaxPlayers);
+                    bool isRecomp = Handshake.IsRecomp(connect.MaxPlayers);
 
                     // is the IPv4 address banned?
                     bool banned = BanLists.Enabled &&
@@ -261,6 +270,7 @@ public class Server
                     await client.Send(new InitPacket
                     {
                         MaxPlayers = (client.Ignored ? (ushort)1 : Settings.Server.MaxPlayers),
+                        Features = isRecomp ? Handshake.Features : null,
                     });
 
                     // don't init or announce an ignored client to other players any further
@@ -273,7 +283,7 @@ public class Server
                     bool wasFirst = connect.ConnectionType == ConnectPacket.ConnectionTypes.FirstConnection;
 
                     // add client to the set of connected players
-                    lock (Clients)
+                    lock (_clientsLock)
                     {
                         // is the server full? (check again, to prevent race conditions)
                         isServerFull = Clients.Count(x => x.Connected) >= Settings.Server.MaxPlayers;
@@ -281,6 +291,7 @@ public class Server
                         {
                             client.Logger.Error($"Ignoring player {client.Name} ({client.Id}/{remote}) as server reached max players of {Settings.Server.MaxPlayers}");
                             client.Ignored = true;
+                            _ = client.Send(new InitPacket { MaxPlayers = 1, Features = isRecomp ? Handshake.Features : null });
                             memory.Dispose();
                             continue;
                         }
@@ -293,10 +304,9 @@ public class Server
                             case ConnectPacket.ConnectionTypes.Reconnecting: {
                                     if (FindExistingClient(client.Id) is { } oldClient) {
                                         isClientNew = false;
-                                        client = new Client(oldClient, socket);
+                                        client = new Client(oldClient, socket) { IsGame141 = client.IsGame141 };
                                         client.Name = connect.ClientName;
-                                        Clients.Remove(oldClient);
-                                        Clients.Add(client);
+                                        Clients = [..Clients.Where(c => c.Id != client.Id), client];
                                         if (oldClient.Connected)
                                         {
                                             oldClient.Logger.Info($"Disconnecting already connected client {oldClient.Socket?.RemoteEndPoint} for {client.Socket?.RemoteEndPoint}");
@@ -320,15 +330,8 @@ public class Server
                         {
                             // do any cleanup required when it comes to new clients
 
-                            List<Client> toDisconnect = Clients.FindAll(c => c.Id == client.Id && c is {Connected:true, Socket: not null});
-                            Clients.RemoveAll(c => c.Id == client.Id);
-
-                            Clients.Add(client);
-
-                            Parallel.ForEachAsync(toDisconnect, (c, token) => c.Socket!.DisconnectAsync(false, token));
-                            // done disconnecting and removing stale clients with the same id
-
                             ClientJoined?.Invoke(client, connect);
+                            Clients = [..Clients, client];
                         }
                         // a known client reconnects, but with a new first connection (e.g. after a restart)
                         else if (wasFirst)
@@ -338,10 +341,10 @@ public class Server
                     }
 
                     // for all other clients that are already connected
-                    List<Client> otherConnectedPlayers = Clients.FindAll(c => c.Id != client.Id && c is {Connected:true,Socket: not null});
+                    List<Client> otherConnectedPlayers = Clients.Where(c => c.Id != client.Id && c is {Connected:true,Socket: not null}).ToList();
                     await Parallel.ForEachAsync(otherConnectedPlayers, async (other, _) =>
                     {
-                        IMemoryOwner<byte> tempBuffer = MemoryPool<byte>.Shared.RentZero(Constants.HeaderSize + (other.CurrentCostume.HasValue ? Math.Max(connect.Size, other.CurrentCostume.Value.Size) : connect.Size));
+                        IMemoryOwner<byte> tempBuffer = MemoryPool<byte>.Shared.RentZero(Constants.HeaderSize + connect.Size);
 
                         // make the other client known to the new client
                         PacketHeader connectHeader = new PacketHeader
@@ -363,11 +366,7 @@ public class Server
                         // tell the new client what costume the other client has
                         if (other.CurrentCostume.HasValue)
                         {
-                            connectHeader.Type = PacketType.CostumeInf;
-                            connectHeader.PacketSize = other.CurrentCostume.Value.Size;
-                            connectHeader.Serialize(tempBuffer.Memory.Span[..Constants.HeaderSize]);
-                            other.CurrentCostume.Value.Serialize(tempBuffer.Memory.Span[Constants.HeaderSize..]);
-                            await client.Send(tempBuffer.Memory[..(Constants.HeaderSize + connectHeader.PacketSize)], null);
+                            await client.Send(other.CurrentCostume.Value, other);
                         }
 
                         tempBuffer.Dispose();
@@ -391,21 +390,45 @@ public class Server
 
                 try
                 {
-                    // parse the packet
-                    IPacket packet = (IPacket)Activator.CreateInstance(Constants.PacketIdMap[header.Type])!;
-                    packet.Deserialize(memory.Memory.Span[Constants.HeaderSize..]);
-
-                    // process the packet
-                    if (PacketHandler?.Invoke(client, packet) is false)
+                    // parse the packet (a type we don't know, from a newer or older mod, is only passed on)
+                    if (Constants.PacketIdMap.TryGetValue(header.Type, out Type? type))
                     {
-                        // don't broadcast the packet to everyone
+                        IPacket packet = (IPacket)Activator.CreateInstance(type)!;
+                        if (packetSize < packet.Size)
+                        {
+                            client.Logger.Warn($"Dropped a {header.Type} packet of {packetSize} bytes, it needs {packet.Size}");
+                            memory.Dispose();
+                            continue;
+                        }
+                        packet.Deserialize(memory.Memory.Span[packetRange]);
+
+                        // process the packet
+                        if (PacketHandler?.Invoke(client, packet) is false)
+                        {
+                            // don't broadcast the packet to everyone
+                            memory.Dispose();
+                            continue;
+                        }
+
+                        // not everyone has every outfit
+                        if (packet is CostumePacket costume)
+                        {
+                            BroadcastReplace(costume, client, (from, to, value) => _ = to.Send(value, from));
+                            memory.Dispose();
+                            continue;
+                        }
+                    }
+                    else if (client.Ignored)
+                    {
                         memory.Dispose();
                         continue;
                     }
                 }
                 catch (Exception e)
                 {
-                    client.Logger.Error($"Packet handler warning: {e}");
+                    client.Logger.Error($"Dropped a {header.Type} packet: {e}");
+                    memory.Dispose();
+                    continue;
                 }
 
 #pragma warning disable CS4014

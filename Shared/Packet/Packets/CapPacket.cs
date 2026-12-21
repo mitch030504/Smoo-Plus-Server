@@ -20,7 +20,7 @@ public struct CapPacket() : IPacket
         MemoryMarshal.Write(data, in Position);
         MemoryMarshal.Write(data[12..], in Rotation);
         MemoryMarshal.Write(data[28..], in CapOut);
-        Encoding.UTF8.GetBytes(CapAnim).CopyTo(data[32..(32 + NameSize)]);
+        data[32..(32 + NameSize)].WriteText(CapAnim);
     }
 
     public void Deserialize(ReadOnlySpan<byte> data)

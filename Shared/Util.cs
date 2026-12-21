@@ -1,6 +1,7 @@
 ﻿using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.Unicode;
 
 namespace Shared
 {
@@ -26,7 +27,14 @@ namespace Shared
 
         public static string TrimNullTerm(this string text)
         {
-            return text.TrimEnd('\0');
+            int end = text.IndexOf('\0');
+            return end < 0 ? text : text[..end];
+        }
+
+        /// <summary>Writes the text, cut to what fits: a name with invalid UTF-8 gets longer when it is decoded.</summary>
+        public static void WriteText(this Span<byte> data, string text)
+        {
+            Utf8.FromUtf16(text, data, out _, out _);
         }
 
         public static IMemoryOwner<byte> RentZero(this MemoryPool<byte> pool, int minSize)

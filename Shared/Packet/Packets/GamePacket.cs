@@ -17,7 +17,7 @@ public struct GamePacket() : IPacket
     {
         MemoryMarshal.Write(data, in Is2d);
         MemoryMarshal.Write(data[1..], in ScenarioNum);
-        Encoding.UTF8.GetBytes(Stage).CopyTo(data[2..(2 + StageSize)]);
+        data[2..(2 + StageSize)].WriteText(Stage);
     }
 
     public void Deserialize(ReadOnlySpan<byte> data)

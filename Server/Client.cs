@@ -15,6 +15,7 @@ public class Client : IDisposable
     public bool Ignored = false;
     public bool Banned = false;
     public CostumePacket? CurrentCostume; // required for proper client sync
+    public bool IsGame141; // plays game 1.4.1 (otherwise, or if it doesn't say: 1.0.0)
     public string Name
     {
         get => Logger.Name;
@@ -55,6 +56,11 @@ public class Client : IDisposable
 
     public async Task Send<T>(T packet, Client? sender = null) where T : struct, IPacket
     {
+        if (!IsGame141 && packet is CostumePacket costume)
+        {
+            packet = (T)(IPacket)costume.ForGame100();
+        }
+
         IMemoryOwner<byte> memory = MemoryPool<byte>.Shared.RentZero(Constants.HeaderSize + packet.Size);
 
         PacketAttribute packetAttribute = Constants.PacketMap[typeof(T)];

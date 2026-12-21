@@ -17,8 +17,8 @@ public struct ChangeStagePacket() : IPacket {
     public short Size => 0x42;
     
     public void Serialize(Span<byte> data) {
-        Encoding.UTF8.GetBytes(Stage).CopyTo(data[..StageSize]);
-        Encoding.UTF8.GetBytes(Id).CopyTo(data[StageSize..(IdSize + StageSize)]);
+        data[..StageSize].WriteText(Stage);
+        data[StageSize..(IdSize + StageSize)].WriteText(Id);
         MemoryMarshal.Write(data[(IdSize + StageSize)..], Scenario);
         MemoryMarshal.Write(data[(IdSize + StageSize + 1)..], SubScenarioType);
     }

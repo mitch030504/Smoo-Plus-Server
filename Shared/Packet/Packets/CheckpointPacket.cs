@@ -10,7 +10,7 @@ public struct CheckpointPacket() : IPacket
     public short Size => 0x40;
     
     public void Serialize(Span<byte> data) {
-        Encoding.UTF8.GetBytes(ObjId).CopyTo(data[..Size]);
+        data[..Size].WriteText(ObjId);
     }
     public void Deserialize(ReadOnlySpan<byte> data) {
         ObjId = Encoding.UTF8.GetString(data[..Size]).TrimNullTerm();

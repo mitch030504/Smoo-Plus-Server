@@ -16,7 +16,7 @@ public struct ConnectPacket() : IPacket
     {
         MemoryMarshal.Write(data, in ConnectionType);
         MemoryMarshal.Write(data[4..], in MaxPlayers);
-        Encoding.UTF8.GetBytes(ClientName).CopyTo(data[6..(6 + Constants.CostumeNameSize)]);
+        data[6..(6 + Constants.CostumeNameSize)].WriteText(ClientName);
     }
 
     public void Deserialize(ReadOnlySpan<byte> data)
