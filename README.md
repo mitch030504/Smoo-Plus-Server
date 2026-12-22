@@ -15,8 +15,6 @@ What it adds:
 
 ## Host a server
 
-There are no ready-made downloads or Docker images yet: until then, build it yourself (see Building).
-
 1. Download the file for your system from [Releases](https://github.com/mitch030504/Smoo-Plus-Server/releases) and put
    it in its own folder. Nothing else has to be installed.
 2. Run it (Linux: `chmod +x Server && ./Server`). It writes `settings.json` next to it: change that as you like, then
@@ -53,8 +51,13 @@ systemctl enable --now smo.service
 
 ## Run docker image
 
-If you have [docker](https://docs.docker.com/) on your system, you can build an image from this folder.
-That way you don't need the .NET SDK or have to handle executables.
+If you have [docker](https://docs.docker.com/) on your system, you can run the ready-made image:
+
+```shell
+docker  run  --rm  -it  -p 1027:1027  -v "/$PWD/data/://data/"  ghcr.io/mitch030504/smoo-plus-server:1
+```
+
+Or build it from this folder:
 
 ```shell
 docker  build  -t smoo-plus-server  .
