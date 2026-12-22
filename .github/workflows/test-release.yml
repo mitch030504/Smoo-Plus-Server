@@ -1,8 +1,13 @@
 name: Test the released files
 
-# Runs the protocol test against the latest release's own files, on the systems they are for.
+# Runs the protocol test against a release's own files, on the systems they are for.
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release (empty: the latest one)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -31,7 +36,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
-          gh release download -R ${{ github.repository }} -p ${{ matrix.file }}
-          chmod +x ${{ matrix.file }}
-          python tests/protocol_test.py ${{ matrix.file }}
+          gh release download $TAG -R ${{ github.repository }} -p ${{ matrix.file }} -D released
+          chmod +x released/*
+          python tests/protocol_test.py released/${{ matrix.file }}
