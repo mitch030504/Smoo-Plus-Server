@@ -25,7 +25,7 @@ There are no ready-made downloads or Docker images yet: until then, build it you
    1027 on your router to that PC and allow it in the firewall (Windows: `firewall-setup.ps1`), then give them your
    public address. Or use a VPN like Tailscale, which needs no open port.
 
-In the game: Mods > Online > Server in the app's menu.
+In the app: Settings > Online > Server.
 
 ## Building
 
