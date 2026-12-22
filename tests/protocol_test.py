@@ -107,7 +107,10 @@ def recomp(a, b, c, d):
     b.wait(DISCONNECT, c)
     d.socket.close()
     b.wait(DISCONNECT, d)
-    c, d = Client(3, RECOMP_100), Client(4, RECOMP_141)
+    c = Client(3, RECOMP_100)
+    b.wait(CONNECT, c)  # (joined: from here on they get what the others send)
+    d = Client(4, RECOMP_141)
+    b.wait(CONNECT, d)
     assert c.init == d.init == struct.pack('<HHI', 4, 0x5E10, 1), (c.init, d.init)
     for player in (c, d):
         player.send(GAME, game())

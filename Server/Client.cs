@@ -86,7 +86,7 @@ public class Client : IDisposable
             Logger.Error(e);
         }
 
-        await Socket!.SendAsync(memory.Memory[..(Constants.HeaderSize + packet.Size)], SocketFlags.None);
+        await SendBytes(memory.Memory[..(Constants.HeaderSize + packet.Size)]);
         memory.Dispose();
     }
 
@@ -107,7 +107,20 @@ public class Client : IDisposable
             return;
         }
 
-        await Socket!.SendAsync(data[..(Constants.HeaderSize + header.PacketSize)], SocketFlags.None);
+        await SendBytes(data[..(Constants.HeaderSize + header.PacketSize)]);
+    }
+
+    /// <summary>
+    ///     A player who just left must not cost the sender anything: an error here ended the connection of whoever was
+    ///     joining at that moment. The one who left is noticed where their packets are read.
+    /// </summary>
+    private async Task SendBytes(Memory<byte> data)
+    {
+        try
+        {
+            await Socket!.SendAsync(data, SocketFlags.None);
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
     }
 
     /// <summary>What the player was already sent. Empty again after a restart: it may not have been saved.</summary>
