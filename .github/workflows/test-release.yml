@@ -1,0 +1,37 @@
+name: Test the released files
+
+# Runs the protocol test against the latest release's own files, on the systems they are for.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, file: Server.exe }
+          - { os: ubuntu-latest, file: Server }
+          - { os: ubuntu-24.04-arm, file: Server.arm64 }
+          - { os: ubuntu-24.04-arm, file: Server.arm }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 32-bit libraries
+        if: matrix.file == 'Server.arm'
+        run: sudo dpkg --add-architecture armhf && sudo apt-get update -q && sudo apt-get install -qy libc6:armhf libstdc++6:armhf
+      - name: Test
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R ${{ github.repository }} -p ${{ matrix.file }}
+          chmod +x ${{ matrix.file }}
+          python tests/protocol_test.py ${{ matrix.file }}

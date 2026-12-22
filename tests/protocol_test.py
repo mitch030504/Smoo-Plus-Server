@@ -187,7 +187,7 @@ if __name__ == '__main__':
         with open(folder + '/settings.json', 'w') as out:
             json.dump({'Server': {'Address': '127.0.0.1', 'Port': PORT, 'MaxPlayers': 4}}, out)
         with open(folder + '/log', 'w') as log:
-            run = subprocess.Popen(['dotnet', server], cwd=folder, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            run = subprocess.Popen(['dotnet', server] if server.endswith('.dll') else [server], cwd=folder, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                    env={**os.environ, 'DOTNET_ROLL_FORWARD': 'Major'})
         try:
             for _ in range(100):
