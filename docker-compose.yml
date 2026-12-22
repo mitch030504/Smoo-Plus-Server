@@ -2,8 +2,7 @@ version: "3.9"
 
 services:
   server:
-    image: ghcr.io/mitch030504/smoo-plus-server:recomp
-    #build: .
+    build: .
     #user: 1000:1000
     stdin_open: true
     restart: unless-stopped

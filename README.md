@@ -15,6 +15,8 @@ What it adds:
 
 ## Host a server
 
+There are no ready-made downloads or Docker images yet: until then, build it yourself (see Building).
+
 1. Download the file for your system from [Releases](https://github.com/mitch030504/Smoo-Plus-Server/releases) and put
    it in its own folder. Nothing else has to be installed.
 2. Run it (Linux: `chmod +x Server && ./Server`). It writes `settings.json` next to it: change that as you like, then
@@ -30,7 +32,7 @@ In the game: Mods > Online > Server in the app's menu.
 With the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download) and Git:
 
 ```shell
-git clone https://github.com/mitch030504/Smoo-Plus-Server.git
+git clone -b recomp https://github.com/mitch030504/Smoo-Plus-Server.git
 cd Smoo-Plus-Server
 dotnet run --project Server/Server.csproj -c Release
 ```
@@ -51,21 +53,20 @@ systemctl enable --now smo.service
 
 ## Run docker image
 
-If you have [docker](https://docs.docker.com/) on your system, you can use the existing docker image.
-That way you don't have to build this server yourself or manually handle executables.
+If you have [docker](https://docs.docker.com/) on your system, you can build an image from this folder.
+That way you don't need the .NET SDK or have to handle executables.
 
 ```shell
-docker  run  --rm  -it  -p 1027:1027  -v "/$PWD/data/://data/"  ghcr.io/mitch030504/smoo-plus-server:recomp
+docker  build  -t smoo-plus-server  .
+docker  run  --rm  -it  -p 1027:1027  -v "/$PWD/data/://data/"  smoo-plus-server
 # on Windows, depending on the shell you're using, $PWD might not work. Use an absolute path instead.
 ```
-
-To always check for and use the latest server version you can add `--pull=always` to the options.
 
 Alternatively there's a `docker-compose.yml` for [docker-compose](https://docs.docker.com/compose/) to simplify the command line options:
 
 ```shell
 # update server
-docker-compose pull
+git pull && docker-compose build
 
 # start server
 docker-compose up -d
