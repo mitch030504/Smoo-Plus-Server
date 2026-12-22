@@ -27,6 +27,7 @@ for sub in "${!archs[@]}" ; do
     -u `id -u`:`id -g`                \
     -v "/$DIR/"://app/                \
     -w //app/                         \
+    -e HOME=//tmp/                    \
     -e DOTNET_CLI_HOME=//app/cache/   \
     -e XDG_DATA_HOME=//app/cache/     \
     mcr.microsoft.com/dotnet/sdk:10.0  \
